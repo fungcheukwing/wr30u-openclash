@@ -1,29 +1,23 @@
 name: build-wr30u-openclash
-
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/lib/jvm
           sudo apt-get clean
           df -h /
-
       - name: Install build dependencies (core)
         run: |
           sudo apt-get update -qq
@@ -36,12 +30,10 @@ jobs:
             p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev
-
       - name: Install build dependencies (optional extras)
         continue-on-error: true
         run: |
           sudo apt-get install -y -qq ack antlr3 asciidoc automake autopoint binutils bison bzip2
-
       - name: Cache downloads and ccache
         uses: actions/cache@v4
         with:
@@ -51,24 +43,25 @@ jobs:
           key: wr30u-${{ github.run_id }}
           restore-keys: |
             wr30u-
-
       - name: Clone source (immortalwrt-mt798x, 21.02 / kernel 5.4, closed-source mtwifi)
         run: |
           git clone --depth=1 https://github.com/hanwckf/immortalwrt-mt798x.git openwrt
           cd openwrt
           git log -1 --format='source commit: %H %ad'
-
       - name: Add OpenClash feed
         run: |
           cd openwrt
           echo 'src-git openclash https://github.com/vernesong/OpenClash.git;master' >> feeds.conf.default
-
+      - name: Clone OpenAppFilter (防沉迷 / 应用过滤)
+        run: |
+          cd openwrt
+          git clone --depth=1 https://github.com/destan19/OpenAppFilter.git package/OpenAppFilter
+          ls package/OpenAppFilter
       - name: Update and install feeds
         run: |
           cd openwrt
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-
       - name: Generate build config
         run: |
           cd openwrt
@@ -78,47 +71,42 @@ jobs:
           cat ../seeds/wr30u-openclash.seed >> .config
           make defconfig
           echo "==== key config ===="
-          grep -E 'wr30u|openclash|dnsmasq|ip-full|ruby|inet-diag|luci-compat|upnp|eqos|mt_wifi|hnat' .config | sort
-
+          grep -E 'wr30u|openclash|oaf|dnsmasq|ip-full|ruby|inet-diag|luci-compat|upnp|eqos|mt_wifi|hnat' .config | sort
       - name: Download package sources
         run: |
           cd openwrt
           make download -j8 || make download -j1 V=s
-
       - name: Compile firmware
         run: |
           cd openwrt
           make -j$(nproc) || make -j1 V=s
-
       - name: List images
         run: |
           ls -lh openwrt/bin/targets/mediatek/mt7981/ || true
           cat openwrt/bin/targets/mediatek/mt7981/sha256sums 2>/dev/null || true
-
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wr30u-112m-openclash
+          name: wr30u-112m-openclash-oaf
           path: |
             openwrt/bin/targets/mediatek/mt7981/*wr30u-112m*
             openwrt/bin/targets/mediatek/mt7981/sha256sums
           if-no-files-found: error
           retention-days: 30
-
       - name: Publish release with firmware
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: WR30U 112M OpenClash ${{ github.run_number }}
+          name: WR30U 112M OpenClash+OAF ${{ github.run_number }}
           body: |
             基于 hanwckf/immortalwrt-mt798x（21.02 / kernel 5.4，闭源 mtwifi + HNAT）。
             设备：xiaomi_mi-router-wr30u-112m
-            含 luci-app-openclash，精简掉 UPnP/EQoS/htop/tcpdump。
+            含 luci-app-openclash、luci-app-oaf（OpenAppFilter 防沉迷）、luci-app-upnp，精简掉 EQoS/htop/tcpdump。
+            注意：OAF 走 netfilter DPI，与硬件加速（HNAT/flow offload）互斥，二者只启用其中一个。
           files: |
             openwrt/bin/targets/mediatek/mt7981/*wr30u-112m*
             openwrt/bin/targets/mediatek/mt7981/sha256sums
           fail_on_unmatched_files: true
-
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

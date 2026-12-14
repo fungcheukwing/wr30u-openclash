@@ -14,9 +14,11 @@ CONFIG_PACKAGE_ruby-yaml=y
 CONFIG_PACKAGE_ca-bundle=y
 CONFIG_PACKAGE_kmod-inet-diag=y
 CONFIG_PACKAGE_unzip=y
-# ===== UPnP（用户要求加回）=====
+# ===== UPnP =====
 CONFIG_PACKAGE_luci-app-upnp=y
 CONFIG_PACKAGE_miniupnpd=y
+# ===== 防沉迷：OpenAppFilter（拉入 luci-app-oaf + open-app-filter + kmod-oaf）=====
+CONFIG_PACKAGE_luci-app-oaf=y
 # ===== MTK 闭源无线 + 硬件加速（固定，确保不被裁剪）=====
 CONFIG_PACKAGE_kmod-mt_wifi=y
 CONFIG_PACKAGE_mtwifi-cfg=y
